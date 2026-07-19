@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频提炼 Word + Obsidian"
+  short_description: "将视频整理为带封面的 Word 与 Obsidian 完整文稿"
+  default_prompt: "使用 $video-to-word 把本地视频整理为带代表性封面的可编辑 Word，并同步输出完整 Obsidian Markdown。"
