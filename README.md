@@ -1,16 +1,17 @@
 # video-to-word-robin
 
-一个面向 Codex 的视频内容沉淀 Skill：把本地视频整理为带代表性封面的可编辑 Word，同时生成适合 Obsidian 的 Markdown 完整文稿。
+一个面向 Codex 的视频知识编译 Skill：把本地视频整理为五分钟可扫读的可编辑 Word 与 Obsidian Markdown，并把完整转写作为末尾附件保留。
 
 ## 能做什么
 
-- 本地转写视频，并按时间段整理全部有效口述内容。
+- 本地转写视频，并结合音频时间轴、字幕/OCR 和关键帧校正术语。
 - 从源视频抽取 6 张候选帧，人工选择 1 张代表性封面。
 - 生成正文完全可编辑的 `.docx`，只有封面使用图片。
-- 使用蓝、紫、绿、红、橙五类语义色标注重点。
-- 输出方法拆解、工具分工、任务路由、提示词、风险和行动清单。
+- 内置轻量 Cangjie 语义层：先识别主旨和论证骨架，再提取观点、框架、原则、案例、反例和术语。
+- 每个知识单元保留时间戳、短证据、事实状态和置信度。
+- 普通内容不强行生成工具分工或提示词；只有用户明确要求时才把方法论视频交给完整 `cangjie-skill`。
 - 同步生成 Obsidian `.md`，封面存入 `_assets/` 并使用相对路径。
-- 内置 Word 与 Markdown 结构校验脚本。
+- 内置 Word/Markdown 结构校验、时间轴校验和双格式一致性校验。
 
 ## 典型触发语
 
@@ -53,8 +54,9 @@ brew install ffmpeg
 目录按以下顺序选择：
 
 1. 用户在任务中明确指定的目录。
-2. 环境变量 `VIDEO_TO_WORD_OBSIDIAN_DIR`。
-3. Word 文件所在目录。
+2. 本机已安装 Obsidian，且配置中存在最近使用、真实可写的 vault：默认使用其 `60 视频提取文章/`。
+3. 环境变量 `VIDEO_TO_WORD_OBSIDIAN_DIR`。
+4. Word 文件所在目录。
 
 例如：
 
@@ -62,16 +64,23 @@ brew install ffmpeg
 export VIDEO_TO_WORD_OBSIDIAN_DIR="$HOME/Documents/Obsidian/Video Extracts"
 ```
 
+可单独查看解析结果：
+
+```bash
+python3 video-to-word/scripts/resolve_output_dir.py --word-output output.docx
+```
+
 ## 输出结构
 
 1. 封面与来源说明
 2. 阅读说明、色彩图例和关键结论
-3. 第一部分：完整文稿整理
-4. 第二部分：方法详解
-5. 第三部分：工具分工与任务路由
-6. 第四部分：可复用工作流与提示词
-7. 第五部分：风险、核验与落地边界
-8. 第六部分：分段总结、原则、行动清单和最终结论
+3. 第一部分：核心观点与内容骨架
+4. 第二部分：方法、案例、反例与术语
+5. 第三部分：应用建议、工作流与工具分工
+6. 第四部分：风险、核验与内容边界
+7. 第五部分：分段总结与行动建议
+8. 第六部分：最终结论与信息来源
+9. 附件 A：完整转写文稿，固定放在最后
 
 详细字段与验收标准见 [`video-to-word/references/content-contract.md`](video-to-word/references/content-contract.md)。
 
@@ -82,6 +91,7 @@ python3 video-to-word/scripts/build_video_docx.py payload.json output.docx --cov
 python3 video-to-word/scripts/build_video_markdown.py payload.json output.md --cover-image selected-cover.jpg
 python3 video-to-word/scripts/validate_video_docx.py output.docx
 python3 video-to-word/scripts/validate_video_markdown.py output.md
+python3 video-to-word/scripts/validate_video_pair.py payload.json output.docx output.md
 ```
 
 抽取封面候选：

@@ -1,119 +1,105 @@
 # 视频转 Word 与 Obsidian 内容契约
 
-## 目录
+## 1. 交付顺序
 
-1. 强制交付结构
-2. 完整文稿整理规则
-3. 编辑补充与事实边界
-4. JSON 输入字段
-5. 色彩标记语法
-6. 验收标准
-7. 双格式输出与封面规则
+Word 和 Markdown 使用同一份 JSON，必须按以下顺序生成：
 
-## 1. 强制交付结构
+1. 封面：标题、1 张源视频代表性截图、来源、时长、整理日期和目标读者。
+2. 阅读说明：事实边界、色彩图例和首屏关键结论。
+3. 第一部分：核心观点与内容骨架。
+4. 第二部分：方法、案例、反例与术语等知识单元。
+5. 第三部分：应用建议、工作流、工具分工和提示词；没有来源依据的子项应省略，不强行补写。
+6. 第四部分：风险、核验、讲者局限与内容边界。
+7. 第五部分：分段总结与行动建议。
+8. 第六部分：最终结论与信息来源。
+9. **附件 A：完整转写文稿**。这必须是文档的最后一个一级部分。
 
-Word 必须按以下顺序生成：
+“五分钟扫读”只约束正文，不包含转写附件。“最终结论”是正文结束点，不是文档最后一页。
 
-1. 封面：标题、一张源视频代表性截图、来源、时长、整理日期、目标读者。
-2. 阅读说明：事实边界、色彩图例、首屏关键结论。
-3. 第一部分：按时间段整理的完整有效口述文稿。
-4. 第二部分：方法详解；存在分层逻辑时写清每一层职责、边界和交付物。
-5. 第三部分：工具分工、任务路由和子任务输出契约。
-6. 第四部分：可复用工作流和提示词。
-7. 第五部分：事实核验、权限、风险、人工审批和可观察性。
-8. 第六部分：放在文末的分段总结、原则、行动清单和最终结论。
+## 2. 三种模式
 
-完整文稿与总结必须同时存在。用户只说“视频提炼文字”时，也按此完整版本交付。
+| `metadata.mode` | 用途 | 语义要求 |
+|---|---|---|
+| `digest` | 默认的视频提炼 | 基础层 + 轻量 Cangjie；必须有 `semantic_overview` 和 `knowledge_units` |
+| `archive` | 以可追溯转写为主 | `knowledge_units` 可为空，但仍保留核心摘要与末尾附件 |
+| `capability` | 方法论视频能力化 | 先完成 `digest`，再依 `cangjie-advanced.md` 执行完整 Cangjie |
 
-## 2. 完整文稿整理规则
+`capability` 只是对下游能力化的显式授权信号，文档生成器本身不安装或发布 Skill。
 
-- 保留全部有效口述内容，不把完整文稿退化成摘要。
-- 可删除纯语气词、无意义重复和口误回滚；不得删除观点、例子、限定条件、数字或转折。
-- 按自然主题切段并保留时间范围，格式为 `00:00-00:35`。
+## 3. 完整转写整理
+
+- 保留全部有效口述；可删除纯语气词、无意义重复和口误回滚，不得删除观点、案例、数字、限定条件或转折。
+- 按自然主题切段，时间范围使用 `MM:SS-MM:SS` 或 `HH:MM:SS-HH:MM:SS`。
+- 时间段必须单调且不重叠；`segment_summaries` 必须与转写时间段一一对应。
 - 只修正断句、标点、明显同音错词和可由画面确认的专有名词。
 - 听不清时写 `【听辨不清 03:25】`；信息不完整时写 `【视频未展开】`。
-- 产品名、价格、日期、百分比和英文术语需要结合音频、字幕、画面至少复核一次。
-- 多人视频增加说话人标识；无法可靠区分时不要猜测身份。
+- 产品名、人名、价格、日期、百分比和英文术语必须结合音频、字幕或关键帧至少复核一次。
+- 多人视频增加说话人标识；无法可靠区分时不猜测身份。
 
-## 3. 编辑补充与事实边界
+## 4. 事实与编辑边界
 
-- 视频明确陈述的内容写入“视频文稿”或“视频事实”。
-- 推导出的工作流、工具分工、风险控制和提示词写入“编辑补充”。
-- 视频文件名中的营销表述不能直接视为已核验事实。
-- 对可能变化的产品状态、价格、日期或政策：按视频口径保留，并标注“待核验”。
-- 如果用户要求补充最新事实，必须联网核验并引用一手来源；否则不擅自加入外部结论。
-- 敏感信息、账号、密钥、个人隐私和未公开业务数据必须脱敏。
+`knowledge_units[].fact_status` 只允许：
 
-封面截图属于来源证据，不属于“编辑补充”。封面只能来自源视频，不得使用外部图片、视频平台预制封面或 AI 生成图片。
+- `video-stated`：视频明确陈述；
+- `editor-inference`：编辑者基于视频作出的解读；
+- `externally-verified`：已核对外部一手来源；
+- `uncertain`：听辨、上下文或证据不足。
 
-## 4. JSON 输入字段
+文件名和口播营销表述不能直接视为已核验事实。只有用户要求最新事实时才联网核验，并引用一手来源。账号、密钥、个人隐私和未公开业务数据必须脱敏。
 
-生成器接受 UTF-8 JSON，所有下列字段必须非空。封面路径通过生成命令的 `--cover-image` 参数传入，不写入 JSON：
+## 5. JSON 主字段
 
-| 字段 | 类型 | 内容 |
+| 字段 | 类型 | 要求 |
 |---|---|---|
-| `metadata` | object | `title`、`source`、`duration`、`date`；可加 `subtitle`、`audience` |
-| `fact_boundary` | string | 视频事实范围与外部核验边界 |
-| `key_takeaways` | string[] | 首屏 3–5 条关键结论 |
-| `transcript_segments` | object[] | `time`、`title`、`paragraphs` |
-| `layered_method` | object | `intro` 和 `layers`；每层含职责、适合、不适合、输出 |
-| `tool_roles` | object[] | `tool`、`best_for`、`not_for`、`deliverable` |
-| `routing_examples` | object[] | `scenario`、`route` |
-| `workflow_steps` | string[] | 从任务契约到人工审批的步骤 |
-| `prompt_templates` | object[] | `title`、`color`、`body` |
+| `metadata` | object | `title`、`source`、`duration`、`date`；`mode` 默认 `digest` |
+| `fact_boundary` | string | 视频事实、编辑解读和外部核验边界 |
+| `key_takeaways` | string[] | 首屏 3–5 条结论 |
+| `semantic_overview` | object | `content_type`、`core_question`、`one_sentence_thesis`、`structure`、`argument_chain`、`limitations` |
+| `knowledge_units` | object[] | 类型化的观点/框架/原则/案例/反例/术语，见下表 |
+| `transcript_segments` | object[] | `time`、`title`、`paragraphs`；固定渲染到末尾附件 |
+| `segment_summaries` | object[] | `time`、`summary`，必须覆盖每个转写时间段 |
 | `risks` | object[] | `category`、`actions`、`control` |
-| `observability` | string[] | 总数、成功、失败、耗时、Token、审批等指标 |
-| `segment_summaries` | object[] | `time`、`summary`，顺序对应文稿时间段 |
-| `principles` | object[] | `number`、`title`、`body`、`color` |
 | `action_list` | string[] | 可执行的落地动作 |
-| `final_conclusion` | string | 全文最终结论 |
+| `final_conclusion` | string | 正文的最终结论 |
 
-最小片段示例：
+`layered_method`、`tool_roles`、`routing_examples`、`workflow_steps`、`prompt_templates`、`principles` 和 `observability` 改为可选字段；只有视频内容或已标记的编辑解读能支持时才填写。
 
-```json
-{
-  "metadata": {"title": "视频主题", "source": "/abs/video.mp4", "duration": "09:04", "date": "2026-07-16"},
-  "fact_boundary": "本文仅以视频为事实来源，产品与价格待核验。",
-  "key_takeaways": ["{{blue|强模型负责判断}}，{{purple|工作模型负责执行}}。"],
-  "transcript_segments": [
-    {"time": "00:00-00:35", "title": "开场", "paragraphs": ["完整整理后的第一段口述内容。"]}
-  ]
-}
-```
+### `knowledge_units` 字段
 
-完整可运行样例见 `scripts/test_video_to_word.py` 的 `sample_data()`。
-
-## 5. 色彩标记语法
-
-在任意字符串中使用 `{{color|文字}}`。Word 将其渲染为彩色文字，Obsidian Markdown 将其渲染为带颜色的内联 HTML：
-
-| 标记 | 语义 |
+| 字段 | 要求 |
 |---|---|
-| `{{blue|...}}` | 强模型、核心判断、框架和终审 |
-| `{{purple|...}}` | 工作模型、批量阅读、提取和整理 |
-| `{{green|...}}` | 云端 Agent、持续执行和状态同步 |
-| `{{red|...}}` | 风险、权限、人工审批和最终责任 |
-| `{{orange|...}}` | 成本、数字、限制、证据缺口和待核验 |
-| `{{gray|...}}` | 时间戳、来源和辅助说明 |
+| `id` | 稳定、唯一，如 `k01` |
+| `type` | `claim`、`framework`、`principle`、`case`、`counterexample` 或 `term` |
+| `title` | 简短标题 |
+| `summary` | 用自己的话重写，不复制口播 |
+| `source_times` | 至少一个 `transcript_segments[].time` |
+| `source_quote` | 与结论直接相关的短口述证据 |
+| `fact_status` | 见第 4 节 |
+| `confidence` | `high`、`medium` 或 `low` |
+| `applicability` | 可选：在什么场景有用 |
+| `boundaries` | 可选：不适用条件、反例或讲者局限 |
+
+## 6. 色彩标记
+
+在任意字符串中使用 `{{color|文字}}`：
+
+| 标记 | 通用语义 |
+|---|---|
+| `blue` | 核心判断、主旨与框架 |
+| `purple` | 方法、解读与执行路径 |
+| `green` | 可复用行动、已验证实践或正向结果 |
+| `red` | 风险、权限、反例和人工责任 |
+| `orange` | 数字、成本、限制、证据缺口和待核验 |
+| `gray` | 时间戳、来源和辅助说明 |
 
 颜色用于短语和卡片，不大面积染整段正文。
 
-## 6. 验收标准
+## 7. 验收标准
 
-- `.docx` 除封面外均为原生可编辑文字；`word/media/` 数量必须为 1，`inline_shapes` 必须为 1。
-- 唯一图片必须位于封面阅读说明之前，并来自源视频候选帧。
-- 六个正文部分齐全，完整文稿位于第一部分，分段总结位于最后一部分。
-- 时间段、专有名词、数字和事实边界可追溯。
-- 至少使用蓝、紫、绿、红、橙五类语义色。
+- Word 中 `word/media/ = 1`、`inline_shapes = 1`，唯一图片来自源视频并位于阅读说明之前。
+- 六个正文部分按顺序出现；附件 A 是最后一个一级部分。
+- `digest/capability` 的知识单元必须全部通过时间戳引用和字段枚举校验。
+- Word 与 Markdown 必须包含同一标题、最终结论、知识单元标题和转写时间段。
+- Markdown 封面使用相对路径，资产位于 `_assets/`。
 - 渲染后逐页检查中文方框、乱码、裁切、空白页、表格溢出和编号连续性。
-- 最后一页结束于行动清单或最终结论，不出现尾随空白页。
-
-## 7. 双格式输出与封面规则
-
-- Word 与 Markdown 使用同一份 JSON，标题、时间段、事实边界、六部分顺序和最终结论必须一致。
-- Markdown 目录优先使用用户明确指定的路径；其次读取环境变量 `VIDEO_TO_WORD_OBSIDIAN_DIR`；两者都没有时，与 Word 输出到同一目录。
-- Markdown 封面复制到输出目录的 `_assets/`，正文使用相对路径引用，确保 Obsidian 移动整个目录后仍可显示。
-- 封面候选默认抽取 6 帧：第一帧来自开场约 12 秒处，其余从视频 8%–88% 区间均匀抽取。人工查看后选择主题相关性最高的一张，不按亮度或清晰度单一指标自动决定。
-- 选帧优先级：主题相关性 > 主体与字幕可辨识 > 构图稳定 > 清晰度；出现隐私、账号、二维码、广告、黑场或转场时直接淘汰。
-- `.md` 必须包含 YAML 属性、封面、阅读说明、完整文稿、方法、工具分工、工作流、风险和文末总结。
-- `.md` 校验必须确认六部分齐全、五种语义色存在、封面相对路径有效且正文不少于 1000 字符。
+- 文档的最后内容是转写附件，不再追加第二份结论或来源页。

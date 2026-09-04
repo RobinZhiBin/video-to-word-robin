@@ -13,10 +13,12 @@ from docx.oxml.ns import qn
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from build_video_docx import build_document, validate_input  # noqa: E402
+from build_video_docx import build_document, cover_size, validate_input  # noqa: E402
 from build_video_markdown import build_markdown  # noqa: E402
+from resolve_output_dir import resolve_output_dir  # noqa: E402
 from validate_video_docx import validate_document  # noqa: E402
 from validate_video_markdown import validate_markdown  # noqa: E402
+from validate_video_pair import validate_pair  # noqa: E402
 
 
 PIXEL_PNG = base64.b64decode(
@@ -38,11 +40,13 @@ def sample_data():
             "duration": "01:10",
             "date": "2026-07-16",
             "audience": "产品经理与知识工作者",
+            "mode": "digest",
         },
         "fact_boundary": "本文仅以视频内容为事实来源；产品、价格和日期未做外部核验。",
         "key_takeaways": [
             "{{blue|强模型负责判断}}，{{purple|工作模型负责批量执行}}。",
             "{{green|云端 Agent 负责持续运行}}，{{red|敏感动作保留人工确认}}。",
+            "{{orange|数字和产品主张需要回到时间戳核验}}。",
         ],
         "transcript_segments": [
             {
@@ -60,6 +64,50 @@ def sample_data():
                     "{{orange|计算和校验交给确定性工具}}，长任务由{{green|云端 Agent}}持续执行。",
                     "涉及发送、删除和付款时，必须{{red|暂停并等待人工审批}}。",
                 ],
+            },
+        ],
+        "semantic_overview": {
+            "content_type": "methodology",
+            "core_question": "如何在保持质量和控制风险的同时，降低 AI 工作流成本？",
+            "one_sentence_thesis": "复杂 AI 任务应按判断、执行、工具和审批责任分层，不应全程使用最昂贵模型。",
+            "structure": [
+                "先说明全程使用昂贵模型的成本问题。",
+                "再把判断、批量执行、确定性工具和持续运行分开。",
+                "最后为发送、删除和付款保留人工审批。",
+            ],
+            "argument_chain": [
+                "复杂判断价值高但次数少，适合强模型。",
+                "资料整理和确定性任务可分别交给工作模型与工具。",
+                "不可逆动作保留人工责任，才能把降本与可控性同时保留。",
+            ],
+            "limitations": [
+                "视频没有提供统一的成本实测基线，节省比例需按实际任务复算。",
+                "不同模型的能力和价格会变化，视频口径不代表当前官方状态。",
+            ],
+        },
+        "knowledge_units": [
+            {
+                "id": "k01",
+                "type": "framework",
+                "title": "AI 任务分层调度",
+                "summary": "把少量高价值判断与大量可并行执行分开，再用确定性工具和人工审批守住质量。",
+                "source_times": ["00:00-00:35", "00:35-01:10"],
+                "source_quote": "AI 不应全程使用最昂贵模型。",
+                "fact_status": "video-stated",
+                "confidence": "high",
+                "applicability": "资料量大、判断点少且有可验收输出的 AI 任务。",
+                "boundaries": ["不适用于无法定义质量门或需要不间断高风险判断的任务。"],
+            },
+            {
+                "id": "k02",
+                "type": "counterexample",
+                "title": "全程使用强模型",
+                "summary": "对批量阅读、格式转换和可复算任务也使用高成本模型，会放大成本但不一定改善质量。",
+                "source_times": ["00:00-00:35"],
+                "source_quote": "更合理的做法是让强模型先定框架。",
+                "fact_status": "editor-inference",
+                "confidence": "medium",
+                "boundaries": "若任务每一步都是高风险且高不确定性判断，则不能仅按成本分层。",
             },
         ],
         "layered_method": {
@@ -200,15 +248,18 @@ class VideoToWordTests(unittest.TestCase):
                         text += "\n" + "\n".join(p.text for p in cell.paragraphs)
 
             for required in (
-                "第一部分  完整文稿整理",
-                "第二部分  分层调度方法详解",
-                "第三部分  工具分工与任务路由",
-                "第四部分  可直接复用的工作流与提示词",
-                "第五部分  风险、核验与落地边界",
-                "第六部分  分段总结与最终提炼",
+                "第一部分  核心观点与内容骨架",
+                "第二部分  方法、案例、反例与术语",
+                "第三部分  应用建议、工作流与工具分工",
+                "第四部分  风险、核验与内容边界",
+                "第五部分  分段总结与行动建议",
+                "第六部分  最终结论与信息来源",
+                "附件 A  完整转写文稿",
                 "最终结论",
             ):
                 self.assertIn(required, text)
+
+            self.assertGreater(text.index("附件 A  完整转写文稿"), text.index("第六部分"))
 
             self.assertEqual(len(doc.inline_shapes), 1)
             with ZipFile(output) as archive:
@@ -233,11 +284,47 @@ class VideoToWordTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "segment_summaries"):
             validate_input(data)
 
+    def test_input_contract_rejects_unknown_knowledge_source_time(self):
+        data = sample_data()
+        data["knowledge_units"][0]["source_times"] = ["09:00-09:10"]
+        with self.assertRaisesRegex(ValueError, "unknown source_times"):
+            validate_input(data)
+
+    def test_input_contract_rejects_overlapping_transcript_ranges(self):
+        data = sample_data()
+        data["transcript_segments"][1]["time"] = "00:30-01:10"
+        data["segment_summaries"][1]["time"] = "00:30-01:10"
+        with self.assertRaisesRegex(ValueError, "monotonic and non-overlapping"):
+            validate_input(data)
+
+    def test_archive_mode_allows_no_knowledge_units(self):
+        data = sample_data()
+        data["metadata"]["mode"] = "archive"
+        data["knowledge_units"] = []
+        self.assertEqual(validate_input(data)["knowledge_units"], [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cover = write_test_cover(tmp_path / "cover.png")
+            docx = tmp_path / "archive.docx"
+            markdown = tmp_path / "archive.md"
+            build_document(data, docx, cover)
+            build_markdown(data, markdown, cover)
+            self.assertTrue(validate_document(docx)["ok"])
+            self.assertTrue(validate_markdown(markdown)["ok"])
+
     def test_builder_requires_cover_image(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             with self.assertRaisesRegex(ValueError, "cover_image_path"):
                 build_document(sample_data(), tmp_path / "result.docx", None)
+
+    def test_cover_is_bounded_for_square_or_vertical_video_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cover = write_test_cover(Path(tmp) / "cover.png")
+            width, height = cover_size(cover)
+            self.assertLessEqual(width.inches, 6.45)
+            self.assertLessEqual(height.inches, 4.6)
 
     def test_validator_requires_exactly_one_cover_image(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -271,6 +358,72 @@ class VideoToWordTests(unittest.TestCase):
             report = validate_markdown(markdown)
             self.assertTrue(report["ok"], report)
             self.assertEqual(report["distinct_text_colors"], 5)
+            self.assertTrue(report["transcript_attachment_last"])
+
+    def test_pair_validator_checks_both_outputs_against_source_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data = sample_data()
+            payload = tmp_path / "payload.json"
+            payload.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            cover = write_test_cover(tmp_path / "cover.png")
+            docx = tmp_path / "result.docx"
+            markdown = tmp_path / "result.md"
+            build_document(data, docx, cover)
+            build_markdown(data, markdown, cover)
+            report = validate_pair(payload, docx, markdown)
+            self.assertTrue(report["ok"], report)
+            self.assertGreater(report["checked_fragments"], 10)
+
+            markdown.write_text(markdown.read_text(encoding="utf-8").replace("全程使用强模型", "已被错误删除", 1), encoding="utf-8")
+            drift_report = validate_pair(payload, docx, markdown)
+            self.assertFalse(drift_report["ok"])
+            self.assertIn("全程使用强模型", drift_report["missing_from_markdown"])
+
+    def test_markdown_validator_rejects_content_after_transcript_attachment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cover = write_test_cover(tmp_path / "cover.png")
+            markdown = tmp_path / "result.md"
+            build_markdown(sample_data(), markdown, cover)
+            markdown.write_text(markdown.read_text(encoding="utf-8") + "\n## 错误后记\n", encoding="utf-8")
+            report = validate_markdown(markdown)
+            self.assertFalse(report["ok"])
+            self.assertIn("transcript_attachment_not_last", report["errors"])
+
+    def test_output_directory_prefers_explicit_then_obsidian_then_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            word = tmp_path / "word" / "result.docx"
+            explicit = tmp_path / "explicit"
+            path, source = resolve_output_dir(word, explicit, env={}, obsidian_config=tmp_path / "missing.json")
+            self.assertEqual((path, source), (explicit.resolve(), "explicit"))
+
+            vault = tmp_path / "vault"
+            vault.mkdir()
+            config = tmp_path / "obsidian.json"
+            config.write_text(json.dumps({"vaults": {"one": {"path": str(vault), "open": True, "ts": 10}}}), encoding="utf-8")
+            path, source = resolve_output_dir(
+                word,
+                env={"VIDEO_TO_WORD_OBSIDIAN_DIR": str(tmp_path / "env")},
+                obsidian_config=config,
+                require_obsidian_app=False,
+            )
+            self.assertEqual((path, source), ((vault / "60 视频提取文章").resolve(), "obsidian-vault"))
+
+            path, source = resolve_output_dir(
+                word,
+                env={"VIDEO_TO_WORD_OBSIDIAN_DIR": str(tmp_path / "env")},
+                obsidian_config=config,
+                obsidian_app_paths=[tmp_path / "Obsidian.app"],
+            )
+            self.assertEqual((path, source), ((tmp_path / "env").resolve(), "environment"))
+
+            path, source = resolve_output_dir(word, env={"VIDEO_TO_WORD_OBSIDIAN_DIR": str(tmp_path / "env")}, obsidian_config=tmp_path / "missing.json")
+            self.assertEqual((path, source), ((tmp_path / "env").resolve(), "environment"))
+
+            path, source = resolve_output_dir(word, env={}, obsidian_config=tmp_path / "missing.json")
+            self.assertEqual((path, source), (word.resolve().parent, "word-output"))
 
     def test_callout_cards_cannot_split_across_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -298,6 +451,8 @@ class VideoToWordTests(unittest.TestCase):
             for section in ("第一部分", "第二部分", "第三部分", "第四部分", "第五部分", "第六部分"):
                 paragraph = next(p for p in doc.paragraphs if p.text.startswith(section))
                 self.assertFalse(paragraph.paragraph_format.page_break_before)
+            appendix = next(p for p in doc.paragraphs if p.text.startswith("附件 A"))
+            self.assertTrue(appendix.paragraph_format.page_break_before)
 
 
 if __name__ == "__main__":

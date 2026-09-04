@@ -1,91 +1,96 @@
 ---
 name: video-to-word
-description: Use when a user asks to turn a local video file into an editable Word document and an Obsidian Markdown article, with a representative video-frame cover, complete cleaned transcript, color-coded key points, segmented summary, method breakdown, or tool-role analysis; Chinese triggers include 视频提炼文字、视频转文稿、视频总结成 Word、完整字幕整理、分段总结、同步到 Obsidian and 带色彩标注。
+description: Turn a local video into a source-traceable, editable Word document and matching Obsidian Markdown article. Use for 视频提炼文字、视频总结成 Word、完整字幕整理、分段总结 or 同步到 Obsidian. The default produces a five-minute semantic digest with the complete cleaned transcript as the final appendix; use the advanced Cangjie branch only when the user explicitly asks to turn a methodology-rich video into reusable capabilities or Skills.
 ---
 
 # Video to Word
 
-## 核心原则
+## 交付不变量
 
-同时交付一份 `.docx` 和一份 Obsidian `.md`。Word 正文必须是原生可编辑文字，只允许嵌入一张从源视频选取的代表性封面截图；完整文稿必须保留，方法与工具分工必须展开，分段总结必须放在文末。整页截图或正文图片化不算完成。
+- 同时交付一份 `.docx` 和一份同结构 Obsidian `.md`。
+- Word 正文使用原生可编辑文字；只允许封面嵌入 1 张源视频代表性截图。
+- 先呈现五分钟可扫读正文，完整转写固定放在文档最后的“附件 A”，不用转写打断结论。
+- 视频事实、编辑解读和外部核验必须分开；没有证据不猜写。
+- 输入路径和格式明确时直接执行，不重复确认。
 
-## 必需能力
+## 三层能力与模式
 
-- **REQUIRED SUB-SKILL:** 使用 `local-audio-transcribe` 完成本地视频/音频转写。
-- **REQUIRED SUB-SKILL:** 使用 `documents:documents` 生成、渲染并逐页检查 Word。
-- 开始实际处理时，简短告知用户正在使用本技能；输入路径和交付格式明确时直接执行，不重复确认。
+### 1. 基础层：所有模式必须执行
 
-## 固定输出契约
+使用 `local-audio-transcribe` 完成转写，用音频时间轴 + 烧录字幕/OCR + 关键帧校正专有名词、数字和英文术语。使用 `documents:documents` 渲染并逐页检查 Word。
 
-执行前完整读取 [references/content-contract.md](references/content-contract.md)。它定义六部分顺序、完整文稿整理边界、JSON 字段、色彩语义和验收标准。所有必填部分都必须出现，不能因视频较短或用户只说“总结”而省略完整文稿。
+### 2. 轻量 Cangjie 语义层：默认 `digest`
 
-## 工作流
+对普通“视频提炼文字”，读取 [references/semantic-layer.md](references/semantic-layer.md)，完成内容类型判断、全局骨架、分类知识单元、反例/局限、来源追溯和语义验证。不强迫非方法论视频生成工具分工或提示词。
 
-1. 检查视频可读性、时长、音轨和输出目录；保留原视频不变。
-2. 本地转写并保留时间戳。已有可靠转写时复用；没有字幕时从音轨识别。
+### 3. 完整 Cangjie：只用于高级 `capability`
+
+只有同时满足两个条件才读取 [references/cangjie-advanced.md](references/cangjie-advanced.md)并调用 `cangjie-skill`：
+
+1. 视频确实富含可迁移的方法论、决策框架或原则；
+2. 用户明确要求沉淀为可复用能力或 Skill。
+
+只检测到“像方法论”不得自动创建、安装或发布 Skill。
+
+## 输出目录解析
+
+用户明确指定路径时优先使用。否则运行：
+
+```bash
+WORD_OUTPUT='/path/to/output/视频主题_完整文稿与内容提炼_YYYY-MM-DD.docx'
+OBSIDIAN_DIR="$("$PYTHON" "$SKILL_DIR/scripts/resolve_output_dir.py" --word-output "$WORD_OUTPUT" --value)"
+```
+
+解析顺序为：
+
+1. 用户明确指定的目录；
+2. 本机已安装 Obsidian，且配置中存在最近使用、真实可写的个人 vault：输出到其 `60 视频提取文章/`；
+3. 环境变量 `VIDEO_TO_WORD_OBSIDIAN_DIR`；
+4. Word 文件所在目录。
+
+必须同时满足“Obsidian.app 已安装”和“vault 真实可写”；任一不满足就继续走公开仓库版回退顺序。
+
+## 执行流程
+
+1. 检查视频可读性、容器时长、音视频 packet 尾时间、音轨和输出目录；保留原视频不变。
+2. 本地转写并保留时间戳。已有可靠转写时复用，没有时从音轨识别。
 3. 提取 6 张候选封面并逐张查看：
 
 ```bash
 "$PYTHON" "$SKILL_DIR/scripts/extract_cover_candidates.py" input.mp4 --output-dir cover-candidates
 ```
 
-选择主体清楚、与主题直接相关、画面稳定且无隐私信息的一张。优先选择同时出现主讲人和主题字幕/场景证据的画面；拒绝黑场、转场、广告、模糊帧和纯装饰画面。不得用视频文件封面或外部图片替代源视频截图。
-
-4. 整理完整有效口述：修正断句、标点和可确认的同音错词；保留观点、例子、数字、限定条件和转折。
-5. 对产品名、人名、价格、日期、百分比和英文术语结合音频、字幕与关键帧复核。无法确认则标记“待核验”，不猜写。
-6. 按内容契约编写 UTF-8 JSON。视频事实与编辑补充分开；针对性补充必须放在方法、工具、风险或行动章节。
-7. 生成 Word：
+选择主题相关、主体与字幕可辨、构图稳定且无隐私的一张；拒绝黑场、转场、广告、二维码和模糊帧。
+4. 整理全部有效口述：只修正断句、标点、明显同音错词和可由画面确认的术语；保留观点、案例、数字、限定条件和转折。
+5. 根据模式构建统一 JSON：`archive` 保留基础摘要；`digest` 加入轻量 Cangjie 语义层；`capability` 在前两者之后另行执行完整 Cangjie。完整字段和验收见 [references/content-contract.md](references/content-contract.md)。
+6. 生成 Word 和 Markdown：
 
 ```bash
-"$PYTHON" "$SKILL_DIR/scripts/build_video_docx.py" payload.json output.docx --cover-image selected-cover.jpg
-```
-
-8. 生成 Obsidian Markdown。输出目录按以下优先级确定：用户明确指定的目录 → 环境变量 `VIDEO_TO_WORD_OBSIDIAN_DIR` → Word 输出目录。封面自动复制到该目录的 `_assets/`：
-
-```bash
-WORD_OUTPUT='/path/to/output/视频主题_完整文稿与内容提炼_YYYY-MM-DD.docx'
-OBSIDIAN_DIR="${VIDEO_TO_WORD_OBSIDIAN_DIR:-$(dirname "$WORD_OUTPUT")}"
+"$PYTHON" "$SKILL_DIR/scripts/build_video_docx.py" payload.json "$WORD_OUTPUT" --cover-image selected-cover.jpg
 "$PYTHON" "$SKILL_DIR/scripts/build_video_markdown.py" payload.json "$OBSIDIAN_DIR/视频主题_完整文稿与内容提炼_YYYY-MM-DD.md" --cover-image selected-cover.jpg
 ```
 
-9. 同时校验 Word 和 Markdown：
+7. 先做单文件结构校验，再做基于源 JSON 的双格式一致性校验：
 
 ```bash
-"$PYTHON" "$SKILL_DIR/scripts/validate_video_docx.py" output.docx
+"$PYTHON" "$SKILL_DIR/scripts/validate_video_docx.py" "$WORD_OUTPUT"
 "$PYTHON" "$SKILL_DIR/scripts/validate_video_markdown.py" output.md
+"$PYTHON" "$SKILL_DIR/scripts/validate_video_pair.py" payload.json "$WORD_OUTPUT" output.md
 ```
 
-10. 使用 `documents:documents` 的渲染脚本逐页检查 Word。macOS 无头渲染出现中文方框时设置：
+8. 使用 `documents:documents` 渲染 Word 并逐页检查。macOS 无头渲染出现中文方框时，使用 `assets/fonts.conf`。修正乱码、空白页、裁切、表格溢出、编号和封面后，重新运行全部校验。
 
-```bash
-FONTCONFIG_FILE="$SKILL_DIR/assets/fonts.conf" env TMPDIR=/private/tmp "$PYTHON" <render_docx.py> output.docx --output_dir rendered
-```
+## 完成标准
 
-11. 修正空白页、封面裁切、表格溢出、编号和尾随分页；检查 Markdown 标题、表格、图片链接和六部分顺序；重新校验与渲染。最终同时交付 `.docx` 与 Obsidian `.md` 文件链接。
+- 正文结论在前，“附件 A  完整转写文稿”是 Word 和 Markdown 的最后一个一级部分。
+- 时间段单调、不重叠；每个分段总结与转写时间段对应。
+- `digest/capability` 中的每个知识单元都有时间戳、源文片段、事实状态和置信度。
+- Word/Markdown 共用同一份 JSON，标题、结论、知识单元和转写附件一致。
+- Word 只有 1 张封面图，Markdown 封面是有效相对路径，两者都通过结构和语义校验。
+- 脚本通过单元测试；校验脚本通过不代表视觉验收完成。
 
-## 快速参考
+## 典型边界
 
-| 要求 | 完成标准 |
-|---|---|
-| 完整文稿 | 按时间段覆盖全部有效口述，不是摘要 |
-| 方法与工具 | 职责、适用、不适用、交付物、交接和风险清楚 |
-| 色彩 | 蓝判断、紫执行、绿 Agent、红风险、橙成本与核验 |
-| 文末总结 | 分段总结、原则、行动清单、最终结论 |
-| Word 封面 | 源视频代表性截图恰好 1 张，位于封面，`word/media/ = 1`、`inline_shapes = 1` |
-| 可编辑性 | 除封面截图外，正文全部为原生段落、表格和文字色彩 |
-| Obsidian | 同结构 `.md` 已写入指定目录，封面链接有效且资产位于 `_assets/` |
-| 视觉验收 | 每页已查看，无乱码、方框、空白页或裁切 |
-
-## 常见错误
-
-- 只给摘要或 5–8 页提炼稿：补回完整文稿。
-- 没有封面或使用外部图片：从源视频重新选取一张代表性截图。
-- 把整页截图嵌入 Word：仅保留一张封面截图，正文改为原生段落、表格和文字色彩。
-- 只生成 Word：同步生成 Obsidian Markdown，并校验 `_assets` 封面链接。
-- 把文件名或口播营销数据写成事实：标记“按视频口径，待核验”。
-- 编辑补充混进原文：移到后半部分并标注“编辑补充”。
-- 校验脚本通过就交付：还必须渲染并逐页目视检查。
-
-## 典型触发
-
-用户说“视频提炼文字：`/path/video.mp4`”时，默认输出 `视频主题_完整文稿与内容提炼_YYYY-MM-DD.docx`，并在用户指定目录、`VIDEO_TO_WORD_OBSIDIAN_DIR` 或 Word 输出目录中生成同名 `.md` 和封面资产；不需要用户再次指定“封面截图、完整字幕、文末总结、可编辑文字、色彩标注和 Obsidian 同步”。
+- 只需音频字幕文件、不需 Word/Markdown：使用 `local-audio-transcribe`，不启动本 Skill 的文档生成链。
+- 普通摘要、新闻、故事或访谈：不进入完整 Cangjie。
+- 完整 Cangjie 产物没有通过晋级门与触发测试：只保留为能力卡，不安装为独立 Skill。
